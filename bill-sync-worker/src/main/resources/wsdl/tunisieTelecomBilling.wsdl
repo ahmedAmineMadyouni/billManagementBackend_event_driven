@@ -1,0 +1,265 @@
+<?xml version="1.0" encoding="UTF-8" standalone="no"?><!DOCTYPE wsdl:definitions [
+        <!ELEMENT wsdl:definitions (wsdl:types|wsdl:message|wsdl:portType|wsdl:binding|wsdl:service)*>
+        <!ATTLIST wsdl:definitions
+                xmlns:wsdl CDATA #REQUIRED
+                xmlns:sch CDATA #REQUIRED
+                xmlns:soap CDATA #REQUIRED
+                xmlns:tns CDATA #REQUIRED
+                targetNamespace CDATA #REQUIRED>
+        <!ELEMENT wsdl:types (xs:schema)*>
+        <!ELEMENT xs:schema (xs:element|xs:complexType|xs:simpleType)*>
+        <!ATTLIST xs:schema
+                xmlns:xs CDATA #REQUIRED
+                elementFormDefault CDATA #REQUIRED
+                targetNamespace CDATA #REQUIRED>
+        <!ELEMENT xs:element (xs:complexType)*>
+        <!ATTLIST xs:element
+                maxOccurs CDATA #IMPLIED
+                minOccurs CDATA #IMPLIED
+                name CDATA #REQUIRED
+                type CDATA #IMPLIED>
+        <!ELEMENT xs:complexType (xs:sequence)*>
+        <!ATTLIST xs:complexType
+                name CDATA #IMPLIED>
+        <!ELEMENT xs:sequence (xs:element)*>
+        <!ELEMENT xs:simpleType (xs:restriction)*>
+        <!ATTLIST xs:simpleType
+                name CDATA #REQUIRED>
+        <!ELEMENT xs:restriction (xs:enumeration)*>
+        <!ATTLIST xs:restriction
+                base CDATA #REQUIRED>
+        <!ELEMENT xs:enumeration (#PCDATA)>
+        <!ATTLIST xs:enumeration
+                value CDATA #REQUIRED>
+        <!ELEMENT wsdl:message (wsdl:part)*>
+        <!ATTLIST wsdl:message
+                name CDATA #REQUIRED>
+        <!ELEMENT wsdl:part (#PCDATA)>
+        <!ATTLIST wsdl:part
+                element CDATA #REQUIRED
+                name CDATA #REQUIRED>
+        <!ELEMENT wsdl:portType (wsdl:operation)*>
+        <!ATTLIST wsdl:portType
+                name CDATA #REQUIRED>
+        <!ELEMENT wsdl:operation (wsdl:input|wsdl:output|wsdl:fault|soap:operation)*>
+        <!ATTLIST wsdl:operation
+                name CDATA #REQUIRED>
+        <!ELEMENT wsdl:input (soap:body)*>
+        <!ATTLIST wsdl:input
+                message CDATA #IMPLIED
+                name CDATA #REQUIRED>
+        <!ELEMENT wsdl:output (soap:body)*>
+        <!ATTLIST wsdl:output
+                message CDATA #IMPLIED
+                name CDATA #REQUIRED>
+        <!ELEMENT wsdl:fault (soap:fault)*>
+        <!ATTLIST wsdl:fault
+                message CDATA #IMPLIED
+                name CDATA #REQUIRED>
+        <!ELEMENT wsdl:binding (soap:binding|wsdl:operation)*>
+        <!ATTLIST wsdl:binding
+                name CDATA #REQUIRED
+                type CDATA #REQUIRED>
+        <!ELEMENT soap:binding (#PCDATA)>
+        <!ATTLIST soap:binding
+                style CDATA #REQUIRED
+                transport CDATA #REQUIRED>
+        <!ELEMENT soap:operation (#PCDATA)>
+        <!ATTLIST soap:operation
+                soapAction CDATA #REQUIRED>
+        <!ELEMENT soap:body (#PCDATA)>
+        <!ATTLIST soap:body
+                use CDATA #REQUIRED>
+        <!ELEMENT soap:fault (#PCDATA)>
+        <!ATTLIST soap:fault
+                name CDATA #REQUIRED
+                use CDATA #REQUIRED>
+        <!ELEMENT wsdl:service (wsdl:port)*>
+        <!ATTLIST wsdl:service
+                name CDATA #REQUIRED>
+        <!ELEMENT wsdl:port (soap:address)*>
+        <!ATTLIST wsdl:port
+                binding CDATA #REQUIRED
+                name CDATA #REQUIRED>
+        <!ELEMENT soap:address (#PCDATA)>
+        <!ATTLIST soap:address
+                location CDATA #REQUIRED>
+        ]>
+<wsdl:definitions xmlns:wsdl="http://schemas.xmlsoap.org/wsdl/" xmlns:sch="http://iteam.tn/tunisietelecom/billing" xmlns:soap="http://schemas.xmlsoap.org/wsdl/soap/" xmlns:tns="http://iteam.tn/tunisietelecom/billing" targetNamespace="http://iteam.tn/tunisietelecom/billing">
+  <wsdl:types>
+    <xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified" targetNamespace="http://iteam.tn/tunisietelecom/billing">
+
+    <!-- Get Customer Bills Request -->
+    <xs:element name="GetCustomerBillsRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="customerId" type="xs:long"/>
+                <xs:element minOccurs="0" name="accountNumber" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Get Customer Bills Response -->
+    <xs:element name="GetCustomerBillsResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element maxOccurs="unbounded" minOccurs="0" name="bills" type="tns:Bill"/>
+                <xs:element name="totalBills" type="xs:int"/>
+                <xs:element name="totalAmount" type="xs:double"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Pay Bill Request -->
+    <xs:element name="PayBillRequest">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="customerId" type="xs:long"/>
+                <xs:element maxOccurs="unbounded" name="billIds" type="xs:string"/>
+                <xs:element name="paymentMethod" type="tns:PaymentMethod"/>
+                <xs:element name="paymentDetails" type="tns:PaymentDetails"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Pay Bill Response -->
+    <xs:element name="PayBillResponse">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="success" type="xs:boolean"/>
+                <xs:element name="transactionId" type="xs:string"/>
+                <xs:element minOccurs="0" name="providerTransactionId" type="xs:string"/>
+                <xs:element name="amount" type="xs:double"/>
+                <xs:element name="fee" type="xs:double"/>
+                <xs:element minOccurs="0" name="errorCode" type="xs:string"/>
+                <xs:element minOccurs="0" name="errorMessage" type="xs:string"/>
+                <xs:element name="timestamp" type="xs:dateTime"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+    <!-- Bill Complex Type -->
+    <xs:complexType name="Bill">
+        <xs:sequence>
+            <xs:element name="billId" type="xs:string"/>
+            <xs:element name="accountNumber" type="xs:string"/>
+            <xs:element name="description" type="xs:string"/>
+            <xs:element name="amount" type="xs:double"/>
+            <xs:element name="currency" type="xs:string"/>
+            <xs:element name="status" type="xs:string"/>
+            <xs:element name="issueDate" type="xs:dateTime"/>
+            <xs:element name="dueDate" type="xs:dateTime"/>
+            <xs:element minOccurs="0" name="paymentDate" type="xs:dateTime"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <!-- Payment Method Enum -->
+    <xs:simpleType name="PaymentMethod">
+        <xs:restriction base="xs:string">
+            <xs:enumeration value="CREDIT_CARD"/>
+            <xs:enumeration value="DEBIT_CARD"/>
+            <xs:enumeration value="MOBILE_MONEY"/>
+            <xs:enumeration value="BANK_TRANSFER"/>
+            <xs:enumeration value="E_WALLET"/>
+            <xs:enumeration value="CASH"/>
+        </xs:restriction>
+    </xs:simpleType>
+
+    <!-- Payment Details Complex Type -->
+    <xs:complexType name="PaymentDetails">
+        <xs:sequence>
+            <xs:element minOccurs="0" name="cardNumber" type="xs:string"/>
+            <xs:element minOccurs="0" name="cardHolderName" type="xs:string"/>
+            <xs:element minOccurs="0" name="expiryDate" type="xs:string"/>
+            <xs:element minOccurs="0" name="cvv" type="xs:string"/>
+            <xs:element minOccurs="0" name="phoneNumber" type="xs:string"/>
+            <xs:element minOccurs="0" name="iban" type="xs:string"/>
+            <xs:element minOccurs="0" name="bankName" type="xs:string"/>
+            <xs:element minOccurs="0" name="walletId" type="xs:string"/>
+            <xs:element minOccurs="0" name="walletProvider" type="xs:string"/>
+        </xs:sequence>
+    </xs:complexType>
+
+    <!-- SOAP Fault -->
+    <xs:element name="BillingServiceFault">
+        <xs:complexType>
+            <xs:sequence>
+                <xs:element name="faultCode" type="xs:string"/>
+                <xs:element name="faultMessage" type="xs:string"/>
+            </xs:sequence>
+        </xs:complexType>
+    </xs:element>
+
+</xs:schema>
+  </wsdl:types>
+  <wsdl:message name="GetCustomerBillsRequest">
+    <wsdl:part element="tns:GetCustomerBillsRequest" name="GetCustomerBillsRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="PayBillRequest">
+    <wsdl:part element="tns:PayBillRequest" name="PayBillRequest">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="GetCustomerBillsResponse">
+    <wsdl:part element="tns:GetCustomerBillsResponse" name="GetCustomerBillsResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="BillingServiceFault">
+    <wsdl:part element="tns:BillingServiceFault" name="BillingServiceFault">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:message name="PayBillResponse">
+    <wsdl:part element="tns:PayBillResponse" name="PayBillResponse">
+    </wsdl:part>
+  </wsdl:message>
+  <wsdl:portType name="TunisieTelecomBillingPort">
+    <wsdl:operation name="GetCustomerBills">
+      <wsdl:input message="tns:GetCustomerBillsRequest" name="GetCustomerBillsRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:GetCustomerBillsResponse" name="GetCustomerBillsResponse">
+    </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="PayBill">
+      <wsdl:input message="tns:PayBillRequest" name="PayBillRequest">
+    </wsdl:input>
+      <wsdl:output message="tns:PayBillResponse" name="PayBillResponse">
+    </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="BillingService">
+      <wsdl:fault message="tns:BillingServiceFault" name="BillingServiceFault">
+    </wsdl:fault>
+    </wsdl:operation>
+  </wsdl:portType>
+  <wsdl:binding name="TunisieTelecomBillingPortSoap11" type="tns:TunisieTelecomBillingPort">
+    <soap:binding style="document" transport="http://schemas.xmlsoap.org/soap/http"/>
+    <wsdl:operation name="GetCustomerBills">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="GetCustomerBillsRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="GetCustomerBillsResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="PayBill">
+      <soap:operation soapAction=""/>
+      <wsdl:input name="PayBillRequest">
+        <soap:body use="literal"/>
+      </wsdl:input>
+      <wsdl:output name="PayBillResponse">
+        <soap:body use="literal"/>
+      </wsdl:output>
+    </wsdl:operation>
+    <wsdl:operation name="BillingService">
+      <soap:operation soapAction=""/>
+      <wsdl:fault name="BillingServiceFault">
+        <soap:fault name="BillingServiceFault" use="literal"/>
+      </wsdl:fault>
+    </wsdl:operation>
+  </wsdl:binding>
+  <wsdl:service name="TunisieTelecomBillingPortService">
+    <wsdl:port binding="tns:TunisieTelecomBillingPortSoap11" name="TunisieTelecomBillingPortSoap11">
+      <soap:address location="http://localhost:9000/soap/tunisie/billing"/>
+    </wsdl:port>
+  </wsdl:service>
+</wsdl:definitions>

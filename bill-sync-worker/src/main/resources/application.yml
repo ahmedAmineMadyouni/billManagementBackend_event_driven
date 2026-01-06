@@ -1,0 +1,278 @@
+spring:
+  application:
+    name: bill-sync-worker
+  datasource:
+    url: jdbc:mysql://mysql-bill-sync-db:3306/bill_sync_db?createDatabaseIfNotExist=true
+    username: root
+    password:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        format_sql: true
+  kafka:
+    bootstrap-servers: kafka:29092
+    consumer:
+      group-id: bill-sync-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: '*'
+      enable-auto-commit: false
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+server:
+  port: 8088
+
+# Kafka Topics
+kafka:
+  topics:
+    provider-discovery: provider-discovery-events
+    bill-update-events: bill-update-events
+    bill-sync-completed-events: bill-sync-completed-events
+    audit-events: audit-events
+    retry-events: retry-events
+
+# Provider Discovery Configuration
+provider:
+  discovery:
+    enabled: true
+    interval-ms: 30000 # 30 seconds
+    publish-on-startup: true
+
+# External API URLs (Provider Simulators)
+external:
+  api:
+    # SONEDE - Water (GraphQL)
+    sonede:
+      url: http://localhost:9000/graphql
+      enabled: true
+      timeout: 10s
+
+    # STEG - Electricity (REST)
+    steg:
+      url: http://localhost:9000/steg/api/v1
+      enabled: true
+      timeout: 10s
+      apiKey: simulator-api-key-123
+
+    # Netflix - Subscription (REST)
+    netflix:
+      url: http://localhost:9000/netflix/api/v1
+      apiKey: simulator-api-key-123
+      enabled: true
+      timeout: 10s
+
+    # Orange - Telecom (REST)
+    orange:
+      url: http://localhost:9000/orange/api/v1
+      apiKey: ${ORANGE_API_KEY:demo-key-67890}
+      enabled: true
+      timeout: 10s
+
+    # Tunisie Telecom - Telecom (SOAP)
+    tunisie_telecom:
+      url: http://localhost:9000/soap/tunisie/billing
+      rest-url: http://localhost:9000/tt/api/v1
+      wsdl: http://localhost:9000/soap/tunisieTelecomBilling
+      namespace: http://iteam.tn/tunisietelecom/billing
+      enabled: true
+      timeout: 15s
+
+    # FOR DEMO ADAPTERS
+    water:
+      url: http://localhost:9008/api/water/bills
+      enabled: true
+      timeout: 5000
+    electricity:
+      url: http://localhost:9009/api/electricity/bills
+      enabled: true
+      timeout: 5000
+
+
+# Resilience4j Configuration
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: 30s
+        failureRateThreshold: 50
+        eventConsumerBufferSize: 10
+    instances:
+      externalApi:
+        baseConfig: default
+
+      # SONEDE Circuit Breaker
+      sonede:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        minimumNumberOfCalls: 5
+
+      # STEG Circuit Breaker
+      steg:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        minimumNumberOfCalls: 5
+
+      # Netflix Circuit Breaker
+      netflix:
+        slidingWindowSize: 10
+        failureRateThreshold: 60
+        waitDurationInOpenState: 45s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        minimumNumberOfCalls: 5
+
+      # Orange Circuit Breaker
+      orange:
+        slidingWindowSize: 10
+        failureRateThreshold: 50
+        waitDurationInOpenState: 30s
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        minimumNumberOfCalls: 5
+
+      # Tunisie Telecom Circuit Breaker
+      tunisie_telecom:
+        slidingWindowSize: 8
+        failureRateThreshold: 50
+        waitDurationInOpenState: 60s
+        permittedNumberOfCallsInHalfOpenState: 2
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        minimumNumberOfCalls: 4
+
+      waterApi:
+        baseConfig: default
+        failureRateThreshold: 60
+        waitDurationInOpenState: 30s
+
+      electricityApi:
+        baseConfig: default
+        failureRateThreshold: 60
+        waitDurationInOpenState: 30s
+  retry:
+    configs:
+      default:
+        maxAttempts: 3
+        waitDuration: 2s
+        enableExponentialBackoff: false
+        exponentialBackoffMultiplier: 2
+        retryExceptions:
+          - java.net.ConnectException
+          - java.util.concurrent.TimeoutException
+          - org.springframework.web.client.ResourceAccessException
+    instances:
+      externalApi:
+        baseConfig: default
+
+      # SONEDE Retry
+      sonede:
+        maxAttempts: 3
+#        waitDuration: 2s
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+
+      # STEG Retry
+      steg:
+        maxAttempts: 3
+#        waitDuration: 2s
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+
+      # Netflix Retry
+      netflix:
+        maxAttempts: 2
+        waitDuration: 3s
+        enableExponentialBackoff: false
+
+      # Orange Retry
+      orange:
+        maxAttempts: 3
+#        waitDuration: 2s
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+
+      # Tunisie Telecom Retry (SOAP is slower)
+      tunisie_telecom:
+        maxAttempts: 2
+        waitDuration: 5s
+        enableExponentialBackoff: false
+
+      waterApi:
+        baseConfig: default
+        maxAttempts: 3
+        waitDuration: 2s
+      electricityApi:
+        baseConfig: default
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 10s
+    instances:
+      externalApi:
+        baseConfig: default
+      waterApi:
+        baseConfig: default
+      electricityApi:
+        baseConfig: default
+      netflixApi:
+        baseConfig: default
+
+
+
+# Actuator Configuration (verify/update)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,caches,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+    prometheus:
+      enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      environment: ${ENVIRONMENT:local}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka-server:8761/eureka/
+
+
+logging:
+  level:
+    tn.iteam.billsyncworker: DEBUG
+    io.github.resilience4j: DEBUG
+    org.springframework.kafka: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+  logstash:
+    host: logstash  # or 'logstash' in Docker
+    port: 5000
+    enabled: true

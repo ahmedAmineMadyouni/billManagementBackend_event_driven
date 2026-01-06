@@ -1,0 +1,68 @@
+# Logstash Configuration (logstash.yml)
+# Main configuration file for Logstash service
+
+# ========================================
+# Node Settings
+# ========================================
+node.name: logstash-bills-management
+pipeline.id: main
+
+# ========================================
+# Pipeline Settings
+# ========================================
+pipeline.workers: 4
+pipeline.batch.size: 125
+pipeline.batch.delay: 50
+
+# Optimize for throughput
+pipeline.ordered: false
+
+# ========================================
+# Path Settings
+# ========================================
+path.data: /usr/share/logstash/data
+path.logs: /usr/share/logstash/logs
+path.config: /usr/share/logstash/pipeline
+
+# ========================================
+# HTTP API Settings
+# ========================================
+http.host: "0.0.0.0"
+http.port: 9600
+
+# ========================================
+# Log Settings
+# ========================================
+log.level: info
+log.format: json
+
+# ========================================
+# Monitoring Settings
+# ========================================
+monitoring.enabled: true
+monitoring.elasticsearch.hosts: ["http://elasticsearch:9200"]
+
+# ========================================
+# Dead Letter Queue Settings
+# ========================================
+dead_letter_queue.enable: true
+dead_letter_queue.max_bytes: 1024mb
+
+# ========================================
+# Queue Settings
+# ========================================
+queue.type: persisted
+queue.max_bytes: 1gb
+queue.checkpoint.writes: 1024
+
+# ========================================
+# Config Reload
+# ========================================
+config.reload.automatic: true
+config.reload.interval: 3s
+
+# ========================================
+# X-Pack Settings (if applicable)
+# ========================================
+xpack.monitoring.enabled: true
+xpack.monitoring.elasticsearch.hosts: ["http://elasticsearch:9200"]

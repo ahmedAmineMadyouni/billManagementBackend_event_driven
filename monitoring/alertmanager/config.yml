@@ -1,0 +1,272 @@
+# Alertmanager Configuration for Bills Management System
+
+global:
+  # Default SMTP configuration
+  smtp_smarthost: 'smtp.gmail.com:587'
+  smtp_from: 'alerts@billsmanagement.tn'
+  smtp_auth_username: 'alerts@billsmanagement.tn'
+  smtp_auth_password: 'your-app-password'  # Use app-specific password
+  smtp_require_tls: true
+
+  # Default receiver timeout
+  resolve_timeout: 5m
+
+  # Slack webhook (optional)
+  slack_api_url: 'https://hooks.slack.com/services/YOUR/SLACK/WEBHOOK'
+
+# Templates for notifications
+templates:
+  - '/etc/alertmanager/templates/*.tmpl'
+
+# Route tree for alert routing
+route:
+  # Root route - catches all alerts
+  receiver: 'default-receiver'
+  group_by: ['alertname', 'cluster', 'service']
+  group_wait: 10s
+  group_interval: 10s
+  repeat_interval: 12h
+
+  # Child routes for specific alert types
+  routes:
+    # Critical alerts - immediate notification
+    - match:
+        severity: critical
+      receiver: 'critical-alerts'
+      group_wait: 0s
+      group_interval: 5m
+      repeat_interval: 1h
+      continue: true
+
+    # Service availability alerts
+    - match_re:
+        category: availability
+      receiver: 'ops-team'
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 4h
+
+    # Business-related alerts (payments, bills)
+    - match:
+        category: business
+      receiver: 'business-team'
+      group_wait: 1m
+      group_interval: 10m
+      repeat_interval: 6h
+
+    # Database alerts
+    - match:
+        category: database
+      receiver: 'database-team'
+      group_wait: 30s
+      group_interval: 5m
+      repeat_interval: 2h
+
+    # Performance alerts
+    - match:
+        category: performance
+      receiver: 'performance-team'
+      group_wait: 2m
+      group_interval: 10m
+      repeat_interval: 12h
+
+    # Infrastructure alerts
+    - match:
+        category: infrastructure
+      receiver: 'infrastructure-team'
+      group_wait: 5m
+      group_interval: 15m
+      repeat_interval: 6h
+
+    # Info-level alerts (low priority)
+    - match:
+        severity: info
+      receiver: 'info-receiver'
+      group_wait: 5m
+      group_interval: 30m
+      repeat_interval: 24h
+
+# Inhibition rules - suppress certain alerts when others are firing
+inhibit_rules:
+  # If service is down, suppress all other alerts for that service
+  - source_match:
+      severity: 'critical'
+      alertname: 'ServiceDown'
+    target_match_re:
+      severity: 'warning|info'
+    equal: ['service']
+
+  # If API Gateway is down, suppress downstream service alerts
+  - source_match:
+      alertname: 'APIGatewayDown'
+    target_match:
+      category: 'availability'
+    equal: ['cluster']
+
+  # If database is down, suppress DB connection alerts
+  - source_match:
+      category: 'database'
+      severity: 'critical'
+    target_match:
+      category: 'database'
+      severity: 'warning'
+    equal: ['service']
+
+  # If multiple services are down, suppress individual service alerts
+  - source_match:
+      alertname: 'MultipleServicesDown'
+    target_match:
+      alertname: 'ServiceDown'
+
+# Receivers configuration
+receivers:
+  # ========================================
+  # Default Receiver - Catches unrouted alerts
+  # ========================================
+  - name: 'default-receiver'
+    email_configs:
+      - to: 'ops-team@billsmanagement.tn'
+        headers:
+          Subject: '[Bills Management] {{ .GroupLabels.alertname }}'
+        html: |
+          <h2>Alert: {{ .GroupLabels.alertname }}</h2>
+          <p><b>Severity:</b> {{ .CommonLabels.severity }}</p>
+          <p><b>Summary:</b> {{ .CommonAnnotations.summary }}</p>
+          <p><b>Description:</b> {{ .CommonAnnotations.description }}</p>
+          <p><b>Time:</b> {{ .CommonLabels.timestamp }}</p>
+
+  # ========================================
+  # Critical Alerts - Multi-channel notification
+  # ========================================
+  - name: 'critical-alerts'
+    email_configs:
+      - to: 'oncall@billsmanagement.tn,cto@billsmanagement.tn'
+        send_resolved: true
+        headers:
+          Subject: '🚨 CRITICAL: {{ .GroupLabels.alertname }}'
+          Priority: 'urgent'
+        html: |
+          <h1 style="color: red;">🚨 CRITICAL ALERT</h1>
+          <h2>{{ .GroupLabels.alertname }}</h2>
+          <p><b>Service:</b> {{ .CommonLabels.service }}</p>
+          <p><b>Summary:</b> {{ .CommonAnnotations.summary }}</p>
+          <p><b>Description:</b> {{ .CommonAnnotations.description }}</p>
+          <p><b>Time:</b> {{ .StartsAt }}</p>
+          <p><b>Runbook:</b> https://runbooks.billsmanagement.tn/{{ .GroupLabels.alertname }}</p>
+
+    slack_configs:
+      - channel: '#critical-alerts'
+        send_resolved: true
+        title: '🚨 CRITICAL: {{ .GroupLabels.alertname }}'
+        text: |
+          *Service:* {{ .CommonLabels.service }}
+          *Summary:* {{ .CommonAnnotations.summary }}
+          *Description:* {{ .CommonAnnotations.description }}
+        color: 'danger'
+        actions:
+          - type: button
+            text: 'View in Grafana'
+            url: 'http://localhost:3000/d/service-overview'
+          - type: button
+            text: 'View in Kibana'
+            url: 'http://localhost:5601/app/logs'
+
+    # PagerDuty integration (optional)
+    # pagerduty_configs:
+    #   - service_key: 'your-pagerduty-service-key'
+    #     description: '{{ .CommonAnnotations.summary }}'
+
+  # ========================================
+  # Operations Team
+  # ========================================
+  - name: 'ops-team'
+    email_configs:
+      - to: 'ops-team@billsmanagement.tn'
+        send_resolved: true
+        headers:
+          Subject: '[Ops] {{ .GroupLabels.alertname }}'
+        html: |
+          <h2>{{ .GroupLabels.alertname }}</h2>
+          <p><b>Service:</b> {{ .CommonLabels.service }}</p>
+          <p><b>Category:</b> {{ .CommonLabels.category }}</p>
+          <p><b>Summary:</b> {{ .CommonAnnotations.summary }}</p>
+          <p><b>Description:</b> {{ .CommonAnnotations.description }}</p>
+
+    slack_configs:
+      - channel: '#ops-alerts'
+        send_resolved: true
+        title: '{{ .GroupLabels.alertname }}'
+        text: '{{ .CommonAnnotations.summary }}'
+        color: '{{ if eq .Status "firing" }}warning{{ else }}good{{ end }}'
+
+  # ========================================
+  # Business Team (Payment & Billing Alerts)
+  # ========================================
+  - name: 'business-team'
+    email_configs:
+      - to: 'business-team@billsmanagement.tn,product-manager@billsmanagement.tn'
+        send_resolved: true
+        headers:
+          Subject: '[Business Alert] {{ .GroupLabels.alertname }}'
+        html: |
+          <h2>Business Impact Alert: {{ .GroupLabels.alertname }}</h2>
+          <p><b>Domain:</b> {{ .CommonLabels.business_domain }}</p>
+          <p><b>Impact:</b> {{ .CommonAnnotations.summary }}</p>
+          <p><b>Details:</b> {{ .CommonAnnotations.description }}</p>
+          <p><b>Time:</b> {{ .StartsAt }}</p>
+
+  # ========================================
+  # Database Team
+  # ========================================
+  - name: 'database-team'
+    email_configs:
+      - to: 'dba-team@billsmanagement.tn'
+        send_resolved: true
+        headers:
+          Subject: '[Database] {{ .GroupLabels.alertname }}'
+
+  # ========================================
+  # Performance Team
+  # ========================================
+  - name: 'performance-team'
+    email_configs:
+      - to: 'performance-team@billsmanagement.tn'
+        send_resolved: true
+        headers:
+          Subject: '[Performance] {{ .GroupLabels.alertname }}'
+
+  # ========================================
+  # Infrastructure Team
+  # ========================================
+  - name: 'infrastructure-team'
+    email_configs:
+      - to: 'infrastructure@billsmanagement.tn'
+        send_resolved: true
+        headers:
+          Subject: '[Infrastructure] {{ .GroupLabels.alertname }}'
+
+  # ========================================
+  # Info Receiver (Low Priority)
+  # ========================================
+  - name: 'info-receiver'
+    email_configs:
+      - to: 'info-alerts@billsmanagement.tn'
+        send_resolved: false
+        headers:
+          Subject: '[Info] {{ .GroupLabels.alertname }}'
+
+# ========================================
+# Time Intervals (for maintenance windows, etc.)
+# ========================================
+# Uncomment and configure for maintenance windows
+# time_intervals:
+#   - name: 'business-hours'
+#     time_intervals:
+#       - times:
+#           - start_time: '09:00'
+#             end_time: '17:00'
+#         weekdays: ['monday:friday']
+#
+#   - name: 'weekends'
+#     time_intervals:
+#       - weekdays: ['saturday', 'sunday']

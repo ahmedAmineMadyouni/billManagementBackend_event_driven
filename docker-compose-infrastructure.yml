@@ -1,0 +1,531 @@
+version: '3.8'
+
+# ========================================
+# Bills Management System - Complete Infrastructure
+# Includes: ELK Stack, Prometheus, Grafana, Databases, Kafka, Redis
+# ========================================
+
+services:
+  # ========================================
+  # ELASTICSEARCH - Log Storage
+  # ========================================
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+      - cluster.name=bills-management-logs
+      - bootstrap.memory_lock=true
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+      nofile:
+        soft: 65536
+        hard: 65536
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    ports:
+      - "9200:9200"
+      - "9300:9300"
+    networks:
+      - bills-management-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ========================================
+  # LOGSTASH - Log Processing & Forwarding
+  # ========================================
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.11.0
+    container_name: logstash
+    volumes:
+      - ./monitoring/logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./monitoring/logstash/pipeline/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    ports:
+      - "5000:5000/tcp"  # TCP input for Logback
+      - "5044:5044"      # Beats input
+      - "9600:9600"      # Logstash monitoring API
+    environment:
+      - "LS_JAVA_OPTS=-Xms512m -Xmx512m"
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    networks:
+      - bills-management-network
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9600/_node/stats || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ========================================
+  # KIBANA - Log Visualization & Analysis
+  # ========================================
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: kibana
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+      - SERVER_NAME=kibana
+      - SERVER_HOST=0.0.0.0
+    volumes:
+      - ./monitoring/kibana/config/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+    networks:
+      - bills-management-network
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5601/api/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+
+  # ========================================
+  # PROMETHEUS - Metrics Collection
+  # ========================================
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/usr/share/prometheus/console_libraries'
+      - '--web.console.templates=/usr/share/prometheus/consoles'
+      - '--web.enable-lifecycle'
+      - '--storage.tsdb.retention.time=30d'
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    ports:
+      - "9090:9090"
+    networks:
+      - bills-management-network
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ========================================
+  # ALERTMANAGER - Alert Management
+  # ========================================
+  alertmanager:
+    image: prom/alertmanager:v0.26.0
+    container_name: alertmanager
+    command:
+      - '--config.file=/etc/alertmanager/config.yml'
+      - '--storage.path=/alertmanager'
+    volumes:
+      - ./monitoring/alertmanager/config.yml:/etc/alertmanager/config.yml:ro
+      - alertmanager-data:/alertmanager
+    ports:
+      - "9093:9093"
+    networks:
+      - bills-management-network
+    restart: unless-stopped
+
+  # ========================================
+  # GRAFANA - Metrics Visualization
+  # ========================================
+  grafana:
+    image: grafana/grafana:10.2.2
+    container_name: grafana
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=admin
+      - GF_SECURITY_ADMIN_PASSWORD=admin123
+      - GF_USERS_ALLOW_SIGN_UP=false
+      - GF_SERVER_ROOT_URL=http://localhost:3000
+      - GF_INSTALL_PLUGINS=grafana-clock-panel,grafana-simple-json-datasource
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    networks:
+      - bills-management-network
+    depends_on:
+      - prometheus
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  # ========================================
+  # MYSQL DATABASES (All 10 databases)
+  # ========================================
+  mysql-user-db:
+    image: mysql:8.0
+    container_name: mysql-user-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: user_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-user-data:/var/lib/mysql
+    networks:
+      - bills-management-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mysql-bill-aggregator-db:
+    image: mysql:8.0
+    container_name: mysql-bill-aggregator-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: bill_aggregator_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-bill-aggregator-data:/var/lib/mysql
+    networks:
+      - bills-management-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-prootpassword"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  mysql-notification-api-db:
+    image: mysql:8.0
+    container_name: mysql-notification-api-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: notification_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql-notification-api-data:/var/lib/mysql
+    networks:
+      - bills-management-network
+    command: --default-authentication-plugin=mysql_native_password
+
+  mysql-audit-query-db:
+    image: mysql:8.0
+    container_name: mysql-audit-query-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: audit_query_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3309:3306"
+    volumes:
+      - mysql-audit-query-data:/var/lib/mysql
+    networks:
+      - bills-management-network
+    command: --default-authentication-plugin=mysql_native_password
+
+  mysql-audit-logger-db:
+    image: mysql:8.0
+    container_name: mysql-audit-logger-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: audit_logger_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3315:3306"
+    volumes:
+      - mysql-audit-logger-data:/var/lib/mysql
+    networks:
+      - bills-management-network
+    command: --default-authentication-plugin=mysql_native_password
+
+  mysql-payment-processor-db:
+    image: mysql:8.0
+    container_name: mysql-payment-processor-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: payment_processor_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3310:3306"
+    volumes:
+      - mysql-payment-processor-data:/var/lib/mysql
+    networks:
+      - bills-management-network
+    command: --default-authentication-plugin=mysql_native_password
+
+  mysql-bill-sync-db:
+    image: mysql:8.0
+    container_name: mysql-bill-sync-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: bill_sync_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3311:3306"
+    volumes:
+      - mysql-bill-sync-data:/var/lib/mysql
+    networks:
+      - bills-management-network
+    command: --default-authentication-plugin=mysql_native_password
+
+  mysql-retry-queue-db:
+    image: mysql:8.0
+    container_name: mysql-retry-queue-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: retry_queue_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3312:3306"
+    volumes:
+      - mysql-retry-queue-data:/var/lib/mysql
+    networks:
+      - bills-management-network
+    command: --default-authentication-plugin=mysql_native_password
+
+  mysql-payment-service-db:
+    image: mysql:8.0
+    container_name: mysql-payment-service-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: payment_service_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3313:3306"
+    volumes:
+      - mysql-payment-service-data:/var/lib/mysql
+    networks:
+      - bills-management-network
+    command: --default-authentication-plugin=mysql_native_password
+
+  mysql-notification-dispatcher-db:
+    image: mysql:8.0
+    container_name: mysql-notification-dispatcher-db
+    environment:
+      MYSQL_ROOT_PASSWORD: rootpassword
+      MYSQL_DATABASE: notification_dispatcher_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3314:3306"
+    volumes:
+      - mysql-notification-dispatcher-data:/var/lib/mysql
+    networks:
+      - bills-management-network
+    command: --default-authentication-plugin=mysql_native_password
+
+#  mysql-provider-simulator-db:
+#    image: mysql:8.0
+#    container_name: mysql-provider-simulator-db
+#    environment:
+#      MYSQL_ROOT_PASSWORD: rootpassword
+#      MYSQL_DATABASE: provider_simulator_db
+#      MYSQL_ROOT_HOST: '%'
+#    ports:
+#      - "3320:3306"
+#    volumes:
+#      - mysql-provider-simulator-data:/var/lib/mysql
+#    networks:
+#      - bills-management-network
+#    command: --default-authentication-plugin=mysql_native_password
+
+  # ========================================
+  # ZOOKEEPER - Kafka Coordination
+  # ========================================
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_SYNC_LIMIT: 2
+    ports:
+      - "2181:2181"
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-logs:/var/lib/zookeeper/log
+    networks:
+      - bills-management-network
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo ruok | nc localhost 2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================
+  # KAFKA - Message Broker
+  # ========================================
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - "9092:9092"
+      - "9093:9093"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 168
+      KAFKA_LOG_SEGMENT_BYTES: 1073741824
+      KAFKA_LOG_RETENTION_CHECK_INTERVAL_MS: 300000
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks:
+      - bills-management-network
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 5
+
+  # ========================================
+  # KAFKA UI - Kafka Management Interface
+  # ========================================
+  kafka-ui:
+    image: provectuslabs/kafka-ui:latest
+    container_name: kafka-ui
+    ports:
+      - "8080:8080"
+    environment:
+      KAFKA_CLUSTERS_0_NAME: bills-management-kafka
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+      KAFKA_CLUSTERS_0_ZOOKEEPER: zookeeper:2181
+    networks:
+      - bills-management-network
+    depends_on:
+      - kafka
+
+  # ========================================
+  # REDIS - Caching Layer
+  # ========================================
+  redis:
+    image: redis:7.2-alpine
+    container_name: redis
+    ports:
+      - "6379:6379"
+    command: redis-server --appendonly yes --requirepass redispassword
+    volumes:
+      - redis-data:/data
+    networks:
+      - bills-management-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ========================================
+  # NODE EXPORTER - Host Metrics for Prometheus
+  # ========================================
+  node-exporter:
+    image: prom/node-exporter:v1.7.0
+    container_name: node-exporter
+    command:
+      - '--path.rootfs=/host'
+      - '--path.procfs=/host/proc'
+      - '--path.sysfs=/host/sys'
+      - '--collector.filesystem.mount-points-exclude=^/(sys|proc|dev|host|etc)($$|/)'
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /:/rootfs:ro
+    ports:
+      - "9100:9100"
+    networks:
+      - bills-management-network
+    restart: unless-stopped
+
+  # ========================================
+  # CADVISOR - Container Metrics
+  # ========================================
+  cadvisor:
+    image: gcr.io/cadvisor/cadvisor:v0.47.2
+    container_name: cadvisor
+    privileged: true
+    volumes:
+      - /:/rootfs:ro
+      - /var/run:/var/run:ro
+      - /sys:/sys:ro
+      - /var/lib/docker/:/var/lib/docker:ro
+      - /dev/disk/:/dev/disk:ro
+    ports:
+      - "8081:8080"
+    networks:
+      - bills-management-network
+    restart: unless-stopped
+
+# ========================================
+# VOLUMES
+# ========================================
+volumes:
+  elasticsearch-data:
+    driver: local
+  prometheus-data:
+    driver: local
+  grafana-data:
+    driver: local
+  alertmanager-data:
+    driver: local
+  mysql-user-data:
+    driver: local
+  mysql-bill-aggregator-data:
+    driver: local
+  mysql-notification-api-data:
+    driver: local
+  mysql-audit-query-data:
+    driver: local
+  mysql-audit-logger-data:
+    driver: local
+  mysql-payment-processor-data:
+    driver: local
+  mysql-bill-sync-data:
+    driver: local
+  mysql-retry-queue-data:
+    driver: local
+  mysql-payment-service-data:
+    driver: local
+  mysql-notification-dispatcher-data:
+    driver: local
+  kafka-data:
+    driver: local
+  zookeeper-data:
+    driver: local
+  zookeeper-logs:
+    driver: local
+  redis-data:
+    driver: local
+#  mysql-provider-simulator-data:
+#    driver: local
+
+# ========================================
+# NETWORKS
+# ========================================
+networks:
+  bills-management-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.25.0.0/16

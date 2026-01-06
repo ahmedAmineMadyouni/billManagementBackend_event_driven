@@ -1,0 +1,69 @@
+spring:
+  application:
+    name: notification-api-service
+  datasource:
+    url: jdbc:mysql://localhost:3306/notification_db?createDatabaseIfNotExist=true
+    username: root
+    password:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQL8Dialect
+        format_sql: true
+  #  Kafka consumer for notification-created-events
+  kafka:
+    bootstrap-servers: kafka:29092
+    consumer:
+      group-id: notification-api-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: '*'
+      enable-auto-commit: false
+
+server:
+  port: 8083
+# Kafka Topics
+kafka:
+  topics:
+    notification-created-events: notification-created-events
+
+# Actuator Configuration (verify/update)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,caches,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+    prometheus:
+      access: unrestricted
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      environment: ${ENVIRONMENT:local}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka-server:8761/eureka/
+
+logging:
+  level:
+    org.springframework.data.jpa.repository.query: DEBUG
+    tn.iteam.notificationapiservice: DEBUG
+    org.springframework.kafka: INFO
+  logstash:
+    host: logstash  # or 'logstash' in Docker
+    port: 5000
+    enabled: true

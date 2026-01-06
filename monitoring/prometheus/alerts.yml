@@ -1,0 +1,361 @@
+# Prometheus Alerting Rules for Bills Management System
+
+groups:
+  # ========================================
+  # SERVICE AVAILABILITY ALERTS
+  # ========================================
+  - name: service_availability
+    interval: 30s
+    rules:
+      # Service Down Alert
+      - alert: ServiceDown
+        expr: up{job=~".*-service|.*-worker"} == 0
+        for: 2m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "Service {{ $labels.service }} is down"
+          description: "{{ $labels.service }} on {{ $labels.instance }} has been down for more than 2 minutes."
+
+      # API Gateway Down
+      - alert: APIGatewayDown
+        expr: up{job="api-gateway"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "API Gateway is down"
+          description: "API Gateway is unreachable. All API traffic is blocked."
+
+      # Multiple Services Down
+      - alert: MultipleServicesDown
+        expr: count(up{job=~".*-service|.*-worker"} == 0) > 2
+        for: 5m
+        labels:
+          severity: critical
+          category: availability
+        annotations:
+          summary: "Multiple services are down"
+          description: "{{ $value }} services are currently down. System-wide issue suspected."
+
+  # ========================================
+  # CIRCUIT BREAKER ALERTS
+  # ========================================
+  - name: circuit_breakers
+    interval: 30s
+    rules:
+      # Circuit Breaker Open
+      - alert: CircuitBreakerOpen
+        expr: |
+          resilience4j_circuitbreaker_state{state="open"} == 1
+        for: 2m
+        labels:
+          severity: warning
+          category: resilience
+        annotations:
+          summary: "Circuit breaker {{ $labels.name }} is open"
+          description: "Circuit breaker {{ $labels.name }} in {{ $labels.service }} has been open for 2 minutes."
+
+      # High Circuit Breaker Failure Rate
+      - alert: HighCircuitBreakerFailureRate
+        expr: |
+          rate(resilience4j_circuitbreaker_calls_seconds_count{kind="failed"}[5m]) > 0.5
+        for: 3m
+        labels:
+          severity: warning
+          category: resilience
+        annotations:
+          summary: "High failure rate on circuit breaker {{ $labels.name }}"
+          description: "Circuit breaker {{ $labels.name }} has failure rate > 50% over last 5 minutes."
+
+  # ========================================
+  # JVM & MEMORY ALERTS
+  # ========================================
+  - name: jvm_health
+    interval: 30s
+    rules:
+      # High Memory Usage
+      - alert: HighMemoryUsage
+        expr: |
+          (jvm_memory_used_bytes{area="heap"} / jvm_memory_max_bytes{area="heap"}) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          category: resource
+        annotations:
+          summary: "High heap memory usage on {{ $labels.service }}"
+          description: "{{ $labels.service }} is using {{ $value | humanizePercentage }} of heap memory."
+
+      # Memory Leak Suspected
+      - alert: MemoryLeakSuspected
+        expr: |
+          increase(jvm_memory_used_bytes{area="heap"}[1h]) > 100000000
+        for: 2h
+        labels:
+          severity: warning
+          category: resource
+        annotations:
+          summary: "Possible memory leak in {{ $labels.service }}"
+          description: "Heap memory in {{ $labels.service }} has increased by {{ $value | humanize }}B in the last hour."
+
+      # High GC Time
+      - alert: HighGCTime
+        expr: |
+          rate(jvm_gc_pause_seconds_sum[5m]) > 0.1
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "High GC time in {{ $labels.service }}"
+          description: "{{ $labels.service }} is spending {{ $value | humanizePercentage }} of time in GC."
+
+      # Thread Deadlock
+      - alert: ThreadDeadlock
+        expr: |
+          jvm_threads_deadlocked > 0
+        for: 1m
+        labels:
+          severity: critical
+          category: resource
+        annotations:
+          summary: "Thread deadlock detected in {{ $labels.service }}"
+          description: "{{ $value }} deadlocked threads detected in {{ $labels.service }}."
+
+  # ========================================
+  # HTTP/REST API ALERTS
+  # ========================================
+  - name: http_api
+    interval: 30s
+    rules:
+      # High HTTP Error Rate
+      - alert: HighHTTPErrorRate
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{status=~"5.."}[5m])) by (service) /
+            sum(rate(http_server_requests_seconds_count[5m])) by (service)
+          ) > 0.05
+        for: 3m
+        labels:
+          severity: critical
+          category: api
+        annotations:
+          summary: "High HTTP error rate on {{ $labels.service }}"
+          description: "{{ $labels.service }} has {{ $value | humanizePercentage }} 5xx error rate."
+
+      # High HTTP Latency
+      - alert: HighHTTPLatency
+        expr: |
+          histogram_quantile(0.95, 
+            sum(rate(http_server_requests_seconds_bucket[5m])) by (le, service)
+          ) > 3
+        for: 5m
+        labels:
+          severity: warning
+          category: performance
+        annotations:
+          summary: "High API latency on {{ $labels.service }}"
+          description: "95th percentile latency for {{ $labels.service }} is {{ $value }}s."
+
+      # API Rate Limit Approaching
+      - alert: APIRateLimitApproaching
+        expr: |
+          sum(rate(http_server_requests_seconds_count[1m])) by (service) > 100
+        for: 5m
+        labels:
+          severity: info
+          category: traffic
+        annotations:
+          summary: "High request rate on {{ $labels.service }}"
+          description: "{{ $labels.service }} is receiving {{ $value }} requests per second."
+
+  # ========================================
+  # DATABASE ALERTS
+  # ========================================
+  - name: database
+    interval: 30s
+    rules:
+      # High Database Connection Pool Usage
+      - alert: HighDBConnectionPoolUsage
+        expr: |
+          (hikaricp_connections_active / hikaricp_connections_max) > 0.8
+        for: 5m
+        labels:
+          severity: warning
+          category: database
+        annotations:
+          summary: "High DB connection pool usage in {{ $labels.service }}"
+          description: "{{ $labels.service }} is using {{ $value | humanizePercentage }} of DB connections."
+
+      # Long Running Queries
+      - alert: LongRunningQueries
+        expr: |
+          histogram_quantile(0.95, 
+            sum(rate(hikaricp_connections_usage_seconds_bucket[5m])) by (le, service)
+          ) > 10
+        for: 5m
+        labels:
+          severity: warning
+          category: database
+        annotations:
+          summary: "Long running queries in {{ $labels.service }}"
+          description: "95th percentile query time in {{ $labels.service }} is {{ $value }}s."
+
+  # ========================================
+  # KAFKA ALERTS
+  # ========================================
+  - name: kafka
+    interval: 30s
+    rules:
+      # Kafka Consumer Lag
+      - alert: KafkaConsumerLag
+        expr: |
+          kafka_consumer_lag > 1000
+        for: 10m
+        labels:
+          severity: warning
+          category: messaging
+        annotations:
+          summary: "High Kafka consumer lag"
+          description: "Consumer {{ $labels.consumer_group }} has lag of {{ $value }} messages."
+
+      # Kafka Consumer Failed Messages
+      - alert: KafkaConsumerFailedMessages
+        expr: |
+          rate(kafka_consumer_failed_records_total[5m]) > 0.1
+        for: 5m
+        labels:
+          severity: critical
+          category: messaging
+        annotations:
+          summary: "Kafka consumer failing to process messages"
+          description: "Consumer {{ $labels.consumer_group }} is failing {{ $value }} messages/sec."
+
+  # ========================================
+  # PAYMENT PROCESSING ALERTS
+  # ========================================
+  - name: payment_processing
+    interval: 30s
+    rules:
+      # High Payment Failure Rate
+      - alert: HighPaymentFailureRate
+        expr: |
+          (
+            sum(rate(payment_processed_total{status="FAILED"}[10m])) /
+            sum(rate(payment_processed_total[10m]))
+          ) > 0.1
+        for: 5m
+        labels:
+          severity: critical
+          category: business
+        annotations:
+          summary: "High payment failure rate"
+          description: "Payment failure rate is {{ $value | humanizePercentage }}."
+
+      # Payment Processing Latency
+      - alert: HighPaymentLatency
+        expr: |
+          histogram_quantile(0.95, 
+            sum(rate(payment_processing_duration_seconds_bucket[5m])) by (le)
+          ) > 30
+        for: 5m
+        labels:
+          severity: warning
+          category: business
+        annotations:
+          summary: "High payment processing latency"
+          description: "95th percentile payment latency is {{ $value }}s."
+
+  # ========================================
+  # INFRASTRUCTURE ALERTS
+  # ========================================
+  - name: infrastructure
+    interval: 30s
+    rules:
+      # High CPU Usage
+      - alert: HighCPUUsage
+        expr: |
+          (1 - avg(rate(node_cpu_seconds_total{mode="idle"}[5m]))) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          category: infrastructure
+        annotations:
+          summary: "High CPU usage"
+          description: "Host CPU usage is {{ $value | humanizePercentage }}."
+
+      # High Disk Usage
+      - alert: HighDiskUsage
+        expr: |
+          (node_filesystem_avail_bytes{mountpoint="/"} / node_filesystem_size_bytes{mountpoint="/"}) < 0.15
+        for: 5m
+        labels:
+          severity: warning
+          category: infrastructure
+        annotations:
+          summary: "Low disk space"
+          description: "Disk space is {{ $value | humanizePercentage }} full."
+
+      # Container Restarting
+      - alert: ContainerRestarting
+        expr: |
+          rate(container_last_seen{name=~".*-service|.*-worker"}[5m]) > 2
+        for: 5m
+        labels:
+          severity: warning
+          category: infrastructure
+        annotations:
+          summary: "Container {{ $labels.name }} is restarting frequently"
+          description: "Container {{ $labels.name }} has restarted {{ $value }} times in last 5 minutes."
+
+  # ========================================
+  # REDIS ALERTS
+  # ========================================
+  - name: redis
+    interval: 30s
+    rules:
+      # Redis Down
+      - alert: RedisDown
+        expr: redis_up == 0
+        for: 1m
+        labels:
+          severity: critical
+          category: cache
+        annotations:
+          summary: "Redis is down"
+          description: "Redis cache is unavailable."
+
+      # High Redis Memory Usage
+      - alert: HighRedisMemoryUsage
+        expr: |
+          (redis_memory_used_bytes / redis_memory_max_bytes) > 0.85
+        for: 5m
+        labels:
+          severity: warning
+          category: cache
+        annotations:
+          summary: "High Redis memory usage"
+          description: "Redis is using {{ $value | humanizePercentage }} of available memory."
+
+  # ========================================
+  # BILL SYNC ALERTS
+  # ========================================
+  - name: bill_sync
+    interval: 30s
+    rules:
+      # Bill Sync Failures
+      - alert: HighBillSyncFailureRate
+        expr: |
+          (
+            sum(rate(bill_sync_total{status="FAILED"}[10m])) /
+            sum(rate(bill_sync_total[10m]))
+          ) > 0.15
+        for: 5m
+        labels:
+          severity: warning
+          category: business
+        annotations:
+          summary: "High bill synchronization failure rate"
+          description: "Bill sync failure rate is {{ $value | humanizePercentage }}."

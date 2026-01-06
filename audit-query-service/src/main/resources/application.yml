@@ -1,0 +1,71 @@
+spring:
+  application:
+    name: audit-query-service
+  datasource:
+    url: jdbc:mysql://mysql-audit-query-db:3306/audit_query_db?createDatabaseIfNotExist=true
+    username: root
+    password:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQL8Dialect
+        format_sql: true
+  kafka:
+    bootstrap-servers: localhost:9092
+    consumer:
+      group-id: audit-query-group
+      auto-offset-reset: earliest
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.springframework.kafka.support.serializer.JsonDeserializer
+      properties:
+        spring.json.trusted.packages: '*'
+        spring.json.type.mapping: auditLogCreatedEvent:tn.iteam.common.events.AuditLogCreatedEvent
+      enable-auto-commit: false
+
+server:
+  port: 8084
+
+# Kafka Topics
+kafka:
+  topics:
+    audit-log-created: audit-log-created  # Consume from logger worker
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka-server:8761/eureka/
+
+
+# Actuator Configuration (verify/update)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,caches,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+    prometheus:
+      enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      environment: ${ENVIRONMENT:local}
+
+
+logging:
+  level:
+    org.springframework.data.jpa.repository.query: DEBUG
+    tn.iteam.auditqueryservice: DEBUG
+  logstash:
+    host: logstash  # or 'logstash' in Docker
+    port: 5000
+    enabled: true

@@ -1,0 +1,949 @@
+version: '3.8'
+
+# ========================================
+# Bills Management System - Complete Stack
+# All microservices + infrastructure
+# ========================================
+
+services:
+  # ========================================
+  # INFRASTRUCTURE LAYER - Tier 1
+  # Start first: Databases, Zookeeper
+  # ========================================
+
+  # MySQL Databases
+  mysql-user-db:
+    image: mysql:8.0
+    container_name: mysql-user-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: user_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3306:3306"
+    volumes:
+      - mysql-user-data:/var/lib/mysql
+    networks:
+      - bills-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-bill-aggregator-db:
+    image: mysql:8.0
+    container_name: mysql-bill-aggregator-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: bill_aggregator_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3307:3306"
+    volumes:
+      - mysql-bill-aggregator-data:/var/lib/mysql
+    networks:
+      - bills-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-notification-db:
+    image: mysql:8.0
+    container_name: mysql-notification-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: notification_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3308:3306"
+    volumes:
+      - mysql-notification-data:/var/lib/mysql
+    networks:
+      - bills-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-audit-query-db:
+    image: mysql:8.0
+    container_name: mysql-audit-query-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: audit_query_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3309:3306"
+    volumes:
+      - mysql-audit-query-data:/var/lib/mysql
+    networks:
+      - bills-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-audit-logger-db:
+    image: mysql:8.0
+    container_name: mysql-audit-logger-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: audit_logger_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3315:3306"
+    volumes:
+      - mysql-audit-logger-data:/var/lib/mysql
+    networks:
+      - bills-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: [ "CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}" ]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-payment-processor-db:
+    image: mysql:8.0
+    container_name: mysql-payment-processor-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: payment_processor_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3310:3306"
+    volumes:
+      - mysql-payment-processor-data:/var/lib/mysql
+    networks:
+      - bills-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-bill-sync-db:
+    image: mysql:8.0
+    container_name: mysql-bill-sync-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: bill_sync_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3311:3306"
+    volumes:
+      - mysql-bill-sync-data:/var/lib/mysql
+    networks:
+      - bills-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-retry-queue-db:
+    image: mysql:8.0
+    container_name: mysql-retry-queue-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: retry_queue_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3312:3306"
+    volumes:
+      - mysql-retry-queue-data:/var/lib/mysql
+    networks:
+      - bills-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-payment-service-db:
+    image: mysql:8.0
+    container_name: mysql-payment-service-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: payment_service_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3313:3306"
+    volumes:
+      - mysql-payment-service-data:/var/lib/mysql
+    networks:
+      - bills-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  mysql-notification-dispatcher-db:
+    image: mysql:8.0
+    container_name: mysql-notification-dispatcher-db
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+      MYSQL_DATABASE: notification_dispatcher_db
+      MYSQL_ROOT_HOST: '%'
+    ports:
+      - "3314:3306"
+    volumes:
+      - mysql-notification-dispatcher-data:/var/lib/mysql
+    networks:
+      - bills-network
+    command: --default-authentication-plugin=mysql_native_password
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+#  mysql-provider-simulator-db:
+#    image: mysql:8.0
+#    container_name: mysql-provider-simulator-db
+#    environment:
+#      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:-rootpassword}
+#      MYSQL_DATABASE: provider_simulator_db
+#      MYSQL_ROOT_HOST: '%'
+#    ports:
+#      - "3320:3306"
+#    volumes:
+#      - mysql-provider-simulator-data:/var/lib/mysql
+#    networks:
+#      - bills-network
+#    command: --default-authentication-plugin=mysql_native_password
+#    healthcheck:
+#      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD:-rootpassword}"]
+#      interval: 10s
+#      timeout: 5s
+#      retries: 10
+#      start_period: 30s
+
+  # Zookeeper
+  zookeeper:
+    image: confluentinc/cp-zookeeper:7.5.0
+    container_name: zookeeper
+    environment:
+      ZOOKEEPER_CLIENT_PORT: 2181
+      ZOOKEEPER_TICK_TIME: 2000
+      ZOOKEEPER_SYNC_LIMIT: 2
+    ports:
+      - "2181:2181"
+    volumes:
+      - zookeeper-data:/var/lib/zookeeper/data
+      - zookeeper-logs:/var/lib/zookeeper/log
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "bash", "-c", "echo ruok | nc localhost 2181"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+
+  # ========================================
+  # MESSAGING & CACHE LAYER - Tier 2
+  # Depends on: Zookeeper
+  # ========================================
+
+  # Kafka
+  kafka:
+    image: confluentinc/cp-kafka:7.5.0
+    container_name: kafka
+    depends_on:
+      zookeeper:
+        condition: service_healthy
+    ports:
+      - "9092:9092"
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:29092,PLAINTEXT_HOST://localhost:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: PLAINTEXT:PLAINTEXT,PLAINTEXT_HOST:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: PLAINTEXT
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "true"
+      KAFKA_LOG_RETENTION_HOURS: 168
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "kafka-broker-api-versions", "--bootstrap-server", "localhost:9092"]
+      interval: 10s
+      timeout: 10s
+      retries: 10
+      start_period: 30s
+
+  # Redis
+  redis:
+    image: redis:7.2-alpine
+    container_name: redis
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:-redispassword}
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis-data:/data
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # ========================================
+  # MONITORING & LOGGING - Tier 2
+  # Independent services
+  # ========================================
+
+  # Elasticsearch
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    container_name: elasticsearch
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms1g -Xmx1g"
+      - cluster.name=bills-management-logs
+    ports:
+      - "9200:9200"
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9200/_cluster/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # Logstash
+  logstash:
+    image: docker.elastic.co/logstash/logstash:8.11.0
+    container_name: logstash
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "5000:5000"
+      - "9600:9600"
+    environment:
+      - "LS_JAVA_OPTS=-Xms512m -Xmx512m"
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    volumes:
+      - ./monitoring/logstash/config/logstash.yml:/usr/share/logstash/config/logstash.yml:ro
+      - ./monitoring/logstash/pipeline/logstash.conf:/usr/share/logstash/pipeline/logstash.conf:ro
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:9600/_node/stats || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+
+  # Kibana
+  kibana:
+    image: docker.elastic.co/kibana/kibana:8.11.0
+    container_name: kibana
+    depends_on:
+      elasticsearch:
+        condition: service_healthy
+    ports:
+      - "5601:5601"
+    environment:
+      - ELASTICSEARCH_HOSTS=http://elasticsearch:9200
+    volumes:
+      - ./monitoring/kibana/config/kibana.yml:/usr/share/kibana/config/kibana.yml:ro
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:5601/api/status || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+
+  # Prometheus
+  prometheus:
+    image: prom/prometheus:v2.48.0
+    container_name: prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.enable-lifecycle'
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./monitoring/prometheus/alerts.yml:/etc/prometheus/alerts.yml:ro
+      - prometheus-data:/prometheus
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9090/-/healthy"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # Grafana
+  grafana:
+    image: grafana/grafana:10.2.2
+    container_name: grafana
+    depends_on:
+      - prometheus
+    ports:
+      - "3000:3000"
+    environment:
+      - GF_SECURITY_ADMIN_USER=${GRAFANA_ADMIN_USER:-admin}
+      - GF_SECURITY_ADMIN_PASSWORD=${GRAFANA_ADMIN_PASSWORD:-admin123}
+      - GF_USERS_ALLOW_SIGN_UP=false
+    volumes:
+      - grafana-data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD-SHELL", "curl -f http://localhost:3000/api/health || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+
+  # ========================================
+  # SERVICE DISCOVERY - Tier 3
+  # Depends on: Nothing (independent)
+  # ========================================
+
+  eureka-server:
+    build:
+      context: .
+      dockerfile: service-discovery/Dockerfile
+    image: bills-management/eureka-server:latest
+    container_name: eureka-server
+    ports:
+      - "8761:8761"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8761/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 40s
+    restart: unless-stopped
+
+  # ========================================
+  # CORE SERVICES - Tier 4
+  # Depends on: Databases, Kafka, Redis, Eureka
+  # ========================================
+
+  # User Management Service
+  user-management-service:
+    build:
+      context: .
+      dockerfile: user-management-service/Dockerfile
+    image: bills-management/user-management:latest
+    container_name: user-management-service
+    depends_on:
+      mysql-user-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    ports:
+      - "8081:8081"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-user-db:3306/user_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - JWT_SECRET=${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      - SIMULATOR_URL=http://localhost:9000
+      - SIMULATOR_API_KEY=${SIMULATOR_API_KEY:-simulator-api-key-123}
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8081/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Bill Aggregator Service
+  bill-aggregator-service:
+    build:
+      context: .
+      dockerfile: bill-aggregator-service/Dockerfile
+    image: bills-management/bill-aggregator:latest
+    container_name: bill-aggregator-service
+    depends_on:
+      mysql-bill-aggregator-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    ports:
+      - "8400:8400"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-bill-aggregator-db:3306/bill_aggregator_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SPRING_DATA_REDIS_HOST=redis
+      - SPRING_DATA_REDIS_PASSWORD=${REDIS_PASSWORD:-redispassword}
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8400/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Payment Service
+  payment-service:
+    build:
+      context: .
+      dockerfile: payment-service/Dockerfile
+    image: bills-management/payment-service:latest
+    container_name: payment-service
+    depends_on:
+      mysql-payment-service-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      eureka-server:
+        condition: service_healthy
+    ports:
+      - "8090:8090"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-payment-service-db:3306/payment_service_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8090/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Notification API Service
+  notification-api-service:
+    build:
+      context: .
+      dockerfile: notification-api-service/Dockerfile
+    image: bills-management/notification-api:latest
+    container_name: notification-api-service
+    depends_on:
+      mysql-notification-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8083:8083"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-notification-db:3306/notification_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8083/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Audit Query Service
+  audit-query-service:
+    build:
+      context: .
+      dockerfile: audit-query-service/Dockerfile
+    image: bills-management/audit-query-service:latest
+    container_name: audit-query-service
+    depends_on:
+      mysql-audit-query-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8084:8084"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-audit-query-db:3306/audit_query_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092  # ADDED: Kafka configuration
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8084/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========================================
+  # WORKER SERVICES - Tier 5
+  # Depends on: Databases, Kafka, Core Services
+  # ========================================
+
+  # Payment Processor Worker
+  payment-processor-worker:
+    build:
+      context: .
+      dockerfile: payment-processor-worker/Dockerfile
+    image: bills-management/payment-processor-worker:latest
+    container_name: payment-processor-worker
+    depends_on:
+      mysql-payment-processor-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+    ports:
+      - "8085:8085"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-payment-processor-db:3306/payment_processor_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - SIMULATOR_URL=http://localhost:9000
+      - SIMULATOR_API_KEY=${SIMULATOR_API_KEY:-simulator-api-key-123}
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8085/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Bill Sync Worker
+  bill-sync-worker:
+    build:
+      context: .
+      dockerfile: bill-sync-worker/Dockerfile
+    image: bills-management/bill-sync-worker:latest
+    container_name: bill-sync-worker
+    depends_on:
+      mysql-bill-sync-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      bill-aggregator-service:
+        condition: service_healthy
+    ports:
+      - "8088:8088"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-bill-sync-db:3306/bill_sync_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - EXTERNAL_API_SONEDE_URL=http://localhost:9000/graphql
+      - EXTERNAL_API_STEG_URL=http://localhost:9000/steg/api/v1
+      - EXTERNAL_API_NETFLIX_URL=http://localhost:9000/netflix/api/v1
+      - EXTERNAL_API_ORANGE_URL=http://localhost:9000/orange/api/v1
+      - EXTERNAL_API_TUNISIE_TELECOM_REST_URL=http://localhost:9000/tt/api/v1
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8088/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Notification Dispatcher Worker
+  notification-dispatcher-worker:
+    build:
+      context: .
+      dockerfile: notification-dispatcher-worker/Dockerfile
+    image: bills-management/notification-dispatcher-worker:latest
+    container_name: notification-dispatcher-worker
+    depends_on:
+      mysql-notification-dispatcher-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+      notification-api-service:
+        condition: service_healthy
+    ports:
+      - "8086:8086"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-notification-dispatcher-db:3306/notification_dispatcher_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8086/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Audit Logger Worker
+  audit-logger-worker:
+    build:
+      context: .
+      dockerfile: audit-logger-worker/Dockerfile
+    image: bills-management/audit-logger-worker:latest
+    container_name: audit-logger-worker
+    depends_on:
+      mysql-audit-logger-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8087:8087"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-audit-logger-db:3306/audit_logger_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8087/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # Retry Handler Worker
+  retry-handler-worker:
+    build:
+      context: .
+      dockerfile: retry-handler-worker/Dockerfile
+    image: bills-management/retry-handler-worker:latest
+    container_name: retry-handler-worker
+    depends_on:
+      mysql-retry-queue-db:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    ports:
+      - "8089:8089"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-retry-queue-db:3306/retry_queue_db?createDatabaseIfNotExist=true
+      - SPRING_DATASOURCE_USERNAME=root
+      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+      - SPRING_KAFKA_BOOTSTRAP_SERVERS=kafka:29092
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8089/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========================================
+  # API GATEWAY - Tier 6
+  # Depends on: All core services, Eureka
+  # ========================================
+
+  api-gateway:
+    build:
+      context: .
+      dockerfile: api-gateway/Dockerfile
+    image: bills-management/api-gateway:latest
+    container_name: api-gateway
+    depends_on:
+      eureka-server:
+        condition: service_healthy
+      user-management-service:
+        condition: service_healthy
+      bill-aggregator-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      notification-api-service:
+        condition: service_healthy
+      audit-query-service:
+        condition: service_healthy
+    ports:
+      - "8100:8100"
+    environment:
+      - SPRING_PROFILES_ACTIVE=docker
+      - EUREKA_CLIENT_SERVICEURL_DEFAULTZONE=http://eureka-server:8761/eureka/
+      - JWT_SECRET=${JWT_SECRET:-404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970}
+      - ENVIRONMENT=docker
+      - LOGSTASH_HOST=logstash
+    networks:
+      - bills-network
+    healthcheck:
+      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:8100/actuator/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+
+  # ========================================
+  # EXTERNAL SIMULATOR - Tier 3
+  # Depends on: Database only
+  # ========================================
+
+#  provider-simulator:
+#    build:
+#      context: ./provider-simulator
+#      dockerfile: Dockerfile
+#    image: bills-management/provider-simulator:latest
+#    container_name: provider-simulator
+#    depends_on:
+#      mysql-provider-simulator-db:
+#        condition: service_healthy
+#    ports:
+#      - "9000:9000"
+#      - "9090:9090"
+#    environment:
+#      - SPRING_PROFILES_ACTIVE=docker
+#      - SPRING_DATASOURCE_URL=jdbc:mysql://mysql-provider-simulator-db:3306/provider_simulator_db?createDatabaseIfNotExist=true
+#      - SPRING_DATASOURCE_USERNAME=root
+#      - SPRING_DATASOURCE_PASSWORD=${MYSQL_ROOT_PASSWORD:-rootpassword}
+#      - SIMULATOR_API_KEY=${SIMULATOR_API_KEY:-simulator-api-key-123}
+#      - ENVIRONMENT=docker
+#      - LOGSTASH_HOST=logstash
+#    networks:
+#      - bills-network
+#    healthcheck:
+#      test: ["CMD", "wget", "--quiet", "--tries=1", "--spider", "http://localhost:9000/actuator/health"]
+#      interval: 30s
+#      timeout: 10s
+#      retries: 5
+#      start_period: 60s
+#    restart: unless-stopped
+
+# ========================================
+# VOLUMES
+# ========================================
+volumes:
+  # MySQL Databases
+  mysql-user-data:
+  mysql-bill-aggregator-data:
+  mysql-notification-data:
+  mysql-audit-query-data:
+  mysql-audit-logger-data:
+  mysql-payment-processor-data:
+  mysql-bill-sync-data:
+  mysql-retry-queue-data:
+  mysql-payment-service-data:
+  mysql-notification-dispatcher-data:
+#  mysql-provider-simulator-data:
+
+  # Kafka & Zookeeper
+  kafka-data:
+  zookeeper-data:
+  zookeeper-logs:
+
+  # Redis
+  redis-data:
+
+  # ELK Stack
+  elasticsearch-data:
+
+  # Monitoring
+  prometheus-data:
+  grafana-data:
+
+# ========================================
+# NETWORKS
+# ========================================
+networks:
+  bills-network:
+    driver: bridge
+    external: false  # Internal network
+    name: bills-management-network  # Give it a proper name
+    ipam:
+      driver: default
+      config:
+        - subnet: 172.26.0.0/16

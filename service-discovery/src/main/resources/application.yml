@@ -1,0 +1,53 @@
+
+spring:
+  application:
+    name: service-discovery
+  cloud:
+    discovery:
+      enabled: true
+
+  # [ The server doesn't register itself ]
+eureka:
+  client:
+    fetch-registry: false # the server don't search for him self (service discovery) to prevent the loop of the server discovery
+    register-with-eureka: false # the eureka server will not register him self
+  server:
+    enable-self-preservation: false # Optional: disables self-preservation in dev mode
+  instance:
+    hostname: localhost  # Instance Configuration
+
+
+server:
+  port: 8761
+
+# Actuator Configuration (verify/update)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,caches,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+    prometheus:
+      enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      environment: ${ENVIRONMENT:local}
+
+
+# Add to each microservice's application.yml
+logging:
+  logstash:
+    host: logstash  # or 'logstash' in Docker
+    port: 5000
+    enabled: true
+

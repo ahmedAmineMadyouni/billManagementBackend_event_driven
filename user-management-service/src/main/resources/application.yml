@@ -1,0 +1,97 @@
+spring:
+  application:
+    name: user-management-service
+  datasource:
+    url: jdbc:mysql://mysql-user-db:3306/user_db?createDatabaseIfNotExist=true
+    username: root
+    password:
+    driver-class-name: com.mysql.cj.jdbc.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.MySQLDialect
+        format_sql: true
+  # Kafka Producer for publishing events
+  kafka:
+    bootstrap-servers: kafka:29092
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.springframework.kafka.support.serializer.JsonSerializer
+      properties:
+        spring.json.add.type.headers: false
+  data:
+    redis:
+      host: redis
+
+
+server:
+  port: 8081
+
+
+# Kafka Topics
+kafka:
+  topics:
+    notification-events: notification-events
+    audit-events: audit-events
+
+
+
+# JWT Configuration
+jwt:
+  secret: 404E635266556A586E3272357538782F413F4428472B4B6250645367566B5970
+  expiration: 86400
+  refresh-expiration: 604800
+
+# External Provider Simulator Configuration
+external:
+  simulator:
+    url: ${SIMULATOR_URL:http://localhost:9000}
+    api-key: ${SIMULATOR_API_KEY:simulator-api-key-123}
+    enabled: ${SIMULATOR_ENABLED:true}
+
+# Actuator Configuration (verify/update)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,caches,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+  health:
+    circuitbreakers:
+      enabled: true
+    prometheus:
+      enabled: true
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      environment: ${ENVIRONMENT:local}
+
+eureka:
+  client:
+    service-url:
+      defaultZone: http://eureka-server:8761/eureka/
+
+logging:
+  logstash:
+    host: logstash  # or 'logstash' in Docker
+    port: 5000
+    enabled: true
+  level:
+    org.springframework.data.jpa.repository.query: DEBUG
+    tn.iteam.usermanagementservice: DEBUG
+    org.springframework.kafka: INFO
+    org.springframework.security: INFO
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"

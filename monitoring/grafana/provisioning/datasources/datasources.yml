@@ -1,0 +1,67 @@
+# Grafana Datasources Provisioning
+# Place in: monitoring/grafana/provisioning/datasources/datasources.yml
+
+apiVersion: 1
+
+datasources:
+  # ========================================
+  # Prometheus - Metrics
+  # ========================================
+  - name: Prometheus
+    type: prometheus
+    access: proxy
+    url: http://prometheus:9090
+    isDefault: true
+    jsonData:
+      httpMethod: POST
+      timeInterval: 15s
+      queryTimeout: 60s
+    editable: false
+    version: 1
+
+  # ========================================
+  # Elasticsearch - Logs
+  # ========================================
+  - name: Elasticsearch-Logs
+    type: elasticsearch
+    access: proxy
+    url: http://elasticsearch:9200
+    database: "bills-management-*"
+    jsonData:
+      esVersion: "8.0.0"
+      timeField: "@timestamp"
+      interval: Daily
+      logMessageField: message
+      logLevelField: log_level
+      maxConcurrentShardRequests: 5
+    editable: false
+    version: 1
+
+  # ========================================
+  # Elasticsearch - Errors Only
+  # ========================================
+  - name: Elasticsearch-Errors
+    type: elasticsearch
+    access: proxy
+    url: http://elasticsearch:9200
+    database: "bills-management-errors-*"
+    jsonData:
+      esVersion: "8.0.0"
+      timeField: "@timestamp"
+      interval: Daily
+      logMessageField: message
+      logLevelField: log_level
+    editable: false
+    version: 1
+
+  # ========================================
+  # Alertmanager
+  # ========================================
+  - name: Alertmanager
+    type: alertmanager
+    access: proxy
+    url: http://alertmanager:9093
+    jsonData:
+      implementation: prometheus
+    editable: false
+    version: 1

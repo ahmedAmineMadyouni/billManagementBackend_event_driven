@@ -1,0 +1,258 @@
+# application.yml for API Gateway
+server:
+  port: 8100
+
+
+eureka:
+  client:
+    serviceUrl:
+      defaultZone: http://localhost:8761/eureka/
+    registerWithEureka: true
+    fetchRegistry: true
+  instance:
+    prefer-ip-address: true
+    instance-id: ${spring.application.name}:${random.value}
+
+# JWT Configuration
+jwt:
+  secret: ${JWT_SECRET:your-very-long-secret-key-at-least-256-bits-long-for-hs256-algorithm}
+  expiration: 3600 # 1 hour in seconds
+  refresh-expiration: 86400 # 24 hours in seconds
+
+# Actuator endpoints
+# Actuator Configuration (verify/update)
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus,caches,circuitbreakers
+  endpoint:
+    health:
+      show-details: always
+    prometheus:
+      access: unrestricted
+  prometheus:
+    metrics:
+      export:
+        enabled: true
+  metrics:
+    tags:
+      application: ${spring.application.name}
+      environment: ${ENVIRONMENT:local}
+    export:
+      prometheus:
+        enabled: true
+
+# Logging
+logging:
+  level:
+    org.springframework.cloud.gateway: DEBUG
+    tn.iteam.apigateway: DEBUG
+  pattern:
+    console: "%d{yyyy-MM-dd HH:mm:ss} - %msg%n"
+    file: "%d{yyyy-MM-dd HH:mm:ss} [%thread] %-5level %logger{36} - %msg%n"
+  logstash:
+    host: logstash  # or 'logstash' in Docker
+    port: 5000
+    enabled: true
+
+spring:
+  application:
+    name: api-gateway
+  cloud:
+    discovery: # Service Discovery (if using Eureka)
+      enabled: true
+    gateway:
+      routes:
+        # Authentication routes (no JWT filter)
+        - id: auth-signup-client
+          uri: lb://user-management-service
+          predicates:
+            - Path=/api/v1/auth/signup/client
+            - Method=POST
+          filters:
+            - Logging
+            - StripPrefix=0
+
+        - id: auth-signup-admin
+          uri: lb://user-management-service
+          predicates:
+            - Path=/api/v1/auth/signup/admin
+            - Method=POST
+          filters:
+            - Logging
+            - StripPrefix=0
+
+        - id: auth-login
+          uri: lb://user-management-service
+          predicates:
+            - Path=/api/v1/auth/login
+            - Method=POST
+          filters:
+            - Logging
+            - RateLimit
+            - StripPrefix=0
+
+        - id: auth-login-admin
+          uri: lb://user-management-service
+          predicates:
+            - Path=/api/v1/auth/login/admin
+            - Method=POST
+          filters:
+            - Logging
+            - RateLimit
+            - StripPrefix=0
+
+        - id: auth-refresh-token
+          uri: lb://user-management-service
+          predicates:
+            - Path=/api/v1/auth/refresh-token
+            - Method=POST
+          filters:
+            - Logging
+            - StripPrefix=0
+
+        # Protected User Management routes
+        - id: user-management-protected
+          uri: lb://user-management-service
+          predicates:
+            - Path=/api/v1/auth/change-password,/api/v1/auth/admin/**,/api/v1/client/**
+          filters:
+            - Logging
+            - RateLimit
+            - Jwt
+            - name: CircuitBreaker
+              args:
+                name: userManagementService
+                fallbackUri: forward:/fallback/user-management
+            - StripPrefix=0
+
+        # Protected Bill Aggregator routes
+        - id: bill-aggregator
+          uri: lb://bill-aggregator-service
+          predicates:
+            - Path=/api/v1/bills/**
+          filters:
+            - Logging
+            - RateLimit
+            - Jwt
+            - name: CircuitBreaker
+              args:
+                name: billAggregatorService
+                fallbackUri: forward:/fallback/bill-aggregator
+            - StripPrefix=0
+
+        # Protected Notification API routes
+        - id: notification-api
+          uri: lb://notification-api-service
+          predicates:
+            - Path=/api/v1/notifications/**
+          filters:
+            - Logging
+            - Jwt
+            - name: CircuitBreaker
+              args:
+                name: notificationService
+                fallbackUri: forward:/fallback/notification
+            - StripPrefix=0
+
+        # Protected Audit Query routes
+        - id: audit-query
+          uri: lb://audit-query-service
+          predicates:
+            - Path=/api/v1/audit/**
+          filters:
+            - Logging
+            - Jwt
+            - name: CircuitBreaker
+              args:
+                name: auditService
+                fallbackUri: forward:/fallback/audit
+            - StripPrefix=0
+
+        # Health check endpoint
+        - id: health-check
+          uri: lb://user-management-service
+          predicates:
+            - Path=/actuator/health
+          filters:
+            - StripPrefix=0
+
+      default-filters:
+        - DedupeResponseHeader=Access-Control-Allow-Credentials Access-Control-Allow-Origin
+      globalcors:
+        corsConfigurations:
+          '[/**]':
+            allowedOrigins: "*"
+            allowedMethods:
+              - GET
+              - POST
+              - PUT
+              - DELETE
+              - OPTIONS
+            allowedHeaders: "*"
+            allowCredentials: true
+            maxAge: 3600
+
+
+
+
+# Resilience4j Circuit Breaker Configuration
+resilience4j:
+  circuitbreaker:
+    configs:
+      default:
+        registerHealthIndicator: true
+        slidingWindowSize: 10
+        minimumNumberOfCalls: 5
+        permittedNumberOfCallsInHalfOpenState: 3
+        automaticTransitionFromOpenToHalfOpenEnabled: true
+        waitDurationInOpenState: 5s
+        failureRateThreshold: 50
+        eventConsumerBufferSize: 10
+        recordExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - java.util.concurrent.TimeoutException
+          - java.io.IOException
+    instances:
+      userManagementService:
+        baseConfig: default
+      billAggregatorService:
+        baseConfig: default
+      notificationService:
+        baseConfig: default
+      auditService:
+        baseConfig: default
+  retry:
+    configs:
+      default:
+        maxAttempts: 3
+        waitDuration: 1s
+        enableExponentialBackoff: true
+        exponentialBackoffMultiplier: 2
+        retryExceptions:
+          - org.springframework.web.client.HttpServerErrorException
+          - java.util.concurrent.TimeoutException
+    instances:
+      userManagementService:
+        baseConfig: default
+      billAggregatorService:
+        baseConfig: default
+
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 10s
+    instances:
+      userManagementService:
+        baseConfig: default
+      billAggregatorService:
+        baseConfig: default
+      notificationService:
+        baseConfig: default
+      auditService:
+        baseConfig: default
+
+
+
+

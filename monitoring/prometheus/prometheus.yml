@@ -1,0 +1,245 @@
+# Prometheus Configuration for Bills Management System
+# This configuration scrapes metrics from all microservices, infrastructure components, and Kafka
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+  external_labels:
+    cluster: 'bills-management'
+    environment: 'production'
+
+# Alertmanager configuration
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets:
+            - alertmanager:9093
+
+# Load rules once and periodically evaluate them
+rule_files:
+  - 'alerts.yml'
+
+# Scrape configurations
+scrape_configs:
+  # ========================================
+  # Prometheus itself
+  # ========================================
+  - job_name: 'prometheus'
+    static_configs:
+      - targets: ['localhost:9090']
+        labels:
+          service: 'prometheus'
+          type: 'monitoring'
+
+  # ========================================
+  # MICROSERVICES - Spring Boot Actuator
+  # ========================================
+
+  # User Management Service
+  - job_name: 'user-management-service'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8081']
+        labels:
+          service: 'user-management'
+          type: 'api'
+          layer: 'frontend'
+
+  # Notification API Service
+  - job_name: 'notification-api-service'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8083']
+        labels:
+          service: 'notification-api'
+          type: 'api'
+          layer: 'frontend'
+
+  # Audit Query Service
+  - job_name: 'audit-query-service'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8084']
+        labels:
+          service: 'audit-query'
+          type: 'api'
+          layer: 'frontend'
+
+  # Payment Processor Worker
+  - job_name: 'payment-processor-worker'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8085']
+        labels:
+          service: 'payment-processor-worker'
+          type: 'worker'
+          layer: 'backend'
+
+  # Notification Dispatcher Worker
+  - job_name: 'notification-dispatcher-worker'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8086']
+        labels:
+          service: 'notification-dispatcher-worker'
+          type: 'worker'
+          layer: 'backend'
+
+  # Audit Logger Worker
+  - job_name: 'audit-logger-worker'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8087']
+        labels:
+          service: 'audit-logger-worker'
+          type: 'worker'
+          layer: 'backend'
+
+  # Bill Sync Worker
+  - job_name: 'bill-sync-worker'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8088']
+        labels:
+          service: 'bill-sync-worker'
+          type: 'worker'
+          layer: 'backend'
+
+  # Retry Handler Worker
+  - job_name: 'retry-handler-worker'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8089']
+        labels:
+          service: 'retry-handler-worker'
+          type: 'worker'
+          layer: 'backend'
+
+  # Payment Service
+  - job_name: 'payment-service'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8090']
+        labels:
+          service: 'payment-service'
+          type: 'api'
+          layer: 'frontend'
+
+  # API Gateway
+  - job_name: 'api-gateway'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8100']
+        labels:
+          service: 'api-gateway'
+          type: 'gateway'
+          layer: 'frontend'
+
+  # Bill Aggregator Service
+  - job_name: 'bill-aggregator-service'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 10s
+    static_configs:
+      - targets: ['host.docker.internal:8400']
+        labels:
+          service: 'bill-aggregator'
+          type: 'api'
+          layer: 'frontend'
+
+  # Provider Simulator
+  - job_name: 'provider-simulator'
+    metrics_path: '/actuator/prometheus'
+    scrape_interval: 15s
+    static_configs:
+      - targets: ['host.docker.internal:9000']
+        labels:
+          service: 'provider-simulator'
+          type: 'simulator'
+          layer: 'external'
+
+  # ========================================
+  # INFRASTRUCTURE COMPONENTS
+  # ========================================
+
+  # Node Exporter - Host Metrics
+  - job_name: 'node-exporter'
+    static_configs:
+      - targets: ['node-exporter:9100']
+        labels:
+          service: 'node-exporter'
+          type: 'infrastructure'
+
+  # cAdvisor - Container Metrics
+  - job_name: 'cadvisor'
+    static_configs:
+      - targets: ['cadvisor:8080']
+        labels:
+          service: 'cadvisor'
+          type: 'infrastructure'
+
+  # Redis Exporter (if you add one)
+  # - job_name: 'redis'
+  #   static_configs:
+  #     - targets: ['redis-exporter:9121']
+
+  # MySQL Exporters (add mysqld-exporter containers for each DB)
+  # - job_name: 'mysql'
+  #   static_configs:
+  #     - targets:
+  #         - 'mysql-exporter-user:9104'
+  #         - 'mysql-exporter-bill:9104'
+
+  # Kafka JMX Exporter (if configured)
+  # - job_name: 'kafka'
+  #   static_configs:
+  #     - targets: ['kafka:9091']
+  #       labels:
+  #         service: 'kafka'
+  #         type: 'messaging'
+
+  # ========================================
+  # BLACKBOX EXPORTER - Health Checks
+  # ========================================
+  # Uncomment and configure blackbox exporter for endpoint monitoring
+  # - job_name: 'blackbox'
+  #   metrics_path: /probe
+  #   params:
+  #     module: [http_2xx]
+  #   static_configs:
+  #     - targets:
+  #         - http://localhost:8081/actuator/health
+  #         - http://localhost:8083/actuator/health
+  #         - http://localhost:8400/actuator/health
+  #   relabel_configs:
+  #     - source_labels: [__address__]
+  #       target_label: __param_target
+  #     - source_labels: [__param_target]
+  #       target_label: instance
+  #     - target_label: __address__
+  #       replacement: blackbox-exporter:9115
+
+# ========================================
+# SERVICE DISCOVERY (Optional - For Dynamic Environments)
+# ========================================
+# If deploying to Kubernetes, use kubernetes_sd_configs
+# If using Consul, use consul_sd_configs
+# Example for Eureka service discovery:
+# - job_name: 'eureka-services'
+#   eureka_sd_configs:
+#     - server: http://eureka:8761/eureka
+#   relabel_configs:
+#     - source_labels: [__meta_eureka_app_name]
+#       target_label: service
+#     - source_labels: [__meta_eureka_app_instance_metadata_metrics_path]
+#       target_label: __metrics_path__
+#       regex: (.+)

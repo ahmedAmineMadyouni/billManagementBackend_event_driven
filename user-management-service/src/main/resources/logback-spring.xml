@@ -1,0 +1,282 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+
+    <!-- Spring Properties -->
+    <springProperty scope="context" name="springAppName" source="spring.application.name"/>
+    <springProperty scope="context" name="serverPort" source="server.port"/>
+    <springProperty scope="context" name="logstashHost" source="logging.logstash.host" defaultValue="localhost"/>
+    <springProperty scope="context" name="logstashPort" source="logging.logstash.port" defaultValue="5000"/>
+
+    <!-- Profiles -->
+    <springProfile name="dev,local">
+        <property name="LOG_PATH" value="./logs"/>
+    </springProfile>
+    <springProfile name="prod">
+        <property name="LOG_PATH" value="/var/log/bills-management"/>
+    </springProfile>
+
+    <!-- ========================================= -->
+    <!-- Console Appender (JSON for structured logs) -->
+    <!-- ========================================= -->
+    <appender name="CONSOLE" class="ch.qos.logback.core.ConsoleAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <!-- Add custom fields -->
+            <customFields>
+                {
+                "app_name":"${springAppName}",
+                "app_port":"${serverPort}",
+                "environment":"${ENVIRONMENT:-local}",
+                "version":"${APP_VERSION:-1.0.0}"
+                }
+            </customFields>
+
+            <!-- Include additional fields -->
+            <includeMdcKeyName>traceId</includeMdcKeyName>
+            <includeMdcKeyName>spanId</includeMdcKeyName>
+            <includeMdcKeyName>userId</includeMdcKeyName>
+            <includeMdcKeyName>requestId</includeMdcKeyName>
+            <includeMdcKeyName>clientId</includeMdcKeyName>
+
+            <!-- Pretty print in dev mode -->
+            <springProfile name="dev,local">
+                <jsonGeneratorDecorator class="net.logstash.logback.decorate.PrettyPrintingJsonGeneratorDecorator"/>
+            </springProfile>
+        </encoder>
+    </appender>
+
+    <!-- ========================================= -->
+    <!-- File Appender (Rolling) -->
+    <!-- ========================================= -->
+    <appender name="FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}/${springAppName}.log</file>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/archive/${springAppName}-%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>30</maxHistory>
+            <totalSizeCap>2GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <customFields>
+                {
+                "app_name":"${springAppName}",
+                "app_port":"${serverPort}",
+                "environment":"${ENVIRONMENT:-local}"
+                }
+            </customFields>
+        </encoder>
+    </appender>
+
+    <!-- ========================================= -->
+    <!-- Error File Appender (Separate error logs) -->
+    <!-- ========================================= -->
+    <appender name="ERROR_FILE" class="ch.qos.logback.core.rolling.RollingFileAppender">
+        <file>${LOG_PATH}/${springAppName}-error.log</file>
+        <filter class="ch.qos.logback.classic.filter.ThresholdFilter">
+            <level>ERROR</level>
+        </filter>
+        <rollingPolicy class="ch.qos.logback.core.rolling.SizeAndTimeBasedRollingPolicy">
+            <fileNamePattern>${LOG_PATH}/archive/${springAppName}-error-%d{yyyy-MM-dd}.%i.log.gz</fileNamePattern>
+            <maxFileSize>50MB</maxFileSize>
+            <maxHistory>60</maxHistory>
+            <totalSizeCap>1GB</totalSizeCap>
+        </rollingPolicy>
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <customFields>
+                {
+                "app_name":"${springAppName}",
+                "log_type":"error",
+                "severity":"ERROR"
+                }
+            </customFields>
+            <includeStackTrace>true</includeStackTrace>
+            <stackTracePattern>
+                <pattern>
+                    <omitCommonFrames>true</omitCommonFrames>
+                </pattern>
+            </stackTracePattern>
+        </encoder>
+    </appender>
+
+    <!-- ========================================= -->
+    <!-- Logstash TCP Appender for ELK Stack -->
+    <!-- ========================================= -->
+    <appender name="LOGSTASH" class="net.logstash.logback.appender.LogstashTcpSocketAppender">
+        <destination>${logstashHost}:${logstashPort}</destination>
+
+        <!-- Connection settings -->
+        <reconnectionDelay>5 seconds</reconnectionDelay>
+        <keepAliveDuration>5 minutes</keepAliveDuration>
+
+        <!-- Encoder configuration -->
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <!-- Custom fields for all log entries -->
+            <customFields>
+                {
+                "app_name":"${springAppName}",
+                "app_port":"${serverPort}",
+                "service_type":"microservice",
+                "platform":"bills-management",
+                "environment":"${ENVIRONMENT:-local}",
+                "version":"${APP_VERSION:-1.0.0}",
+                "host":"${HOSTNAME:-unknown}"
+                }
+            </customFields>
+
+            <!-- Include MDC (Mapped Diagnostic Context) -->
+            <includeMdcKeyName>traceId</includeMdcKeyName>
+            <includeMdcKeyName>spanId</includeMdcKeyName>
+            <includeMdcKeyName>userId</includeMdcKeyName>
+            <includeMdcKeyName>requestId</includeMdcKeyName>
+            <includeMdcKeyName>clientId</includeMdcKeyName>
+            <includeMdcKeyName>billId</includeMdcKeyName>
+            <includeMdcKeyName>paymentId</includeMdcKeyName>
+            <includeMdcKeyName>provider</includeMdcKeyName>
+
+            <!-- Include caller data for better debugging -->
+            <includeCallerData>true</includeCallerData>
+
+            <!-- Include exception details -->
+            <includeStackTrace>true</includeStackTrace>
+            <stackTracePattern>
+                <pattern>
+                    <omitCommonFrames>true</omitCommonFrames>
+                </pattern>
+            </stackTracePattern>
+
+            <!-- Include context name -->
+            <includeContext>true</includeContext>
+
+            <!-- Custom field names -->
+            <fieldNames>
+                <timestamp>@timestamp</timestamp>
+                <message>message</message>
+                <logger>logger_name</logger>
+                <thread>thread_name</thread>
+                <level>log_level</level>
+                <levelValue>log_level_value</levelValue>
+            </fieldNames>
+        </encoder>
+
+        <!-- Write buffer size -->
+        <writeBufferSize>16384</writeBufferSize>
+    </appender>
+
+    <!-- ========================================= -->
+    <!-- Async Appenders (for better performance) -->
+    <!-- ========================================= -->
+    <appender name="ASYNC_LOGSTASH" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="LOGSTASH"/>
+        <queueSize>1024</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <includeCallerData>true</includeCallerData>
+        <neverBlock>false</neverBlock>
+        <maxFlushTime>5000</maxFlushTime>
+    </appender>
+
+    <appender name="ASYNC_FILE" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="FILE"/>
+        <queueSize>512</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <includeCallerData>false</includeCallerData>
+    </appender>
+
+    <appender name="ASYNC_ERROR_FILE" class="ch.qos.logback.classic.AsyncAppender">
+        <appender-ref ref="ERROR_FILE"/>
+        <queueSize>256</queueSize>
+        <discardingThreshold>0</discardingThreshold>
+        <includeCallerData>true</includeCallerData>
+    </appender>
+
+    <!-- ========================================= -->
+    <!-- Kafka Event Appender (Optional - for audit trails) -->
+    <!-- ========================================= -->
+    <!-- Uncomment if you want to send logs to Kafka-->
+    <appender name="KAFKA" class="com.github.danielwegener.logback.kafka.KafkaAppender">
+        <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+            <customFields>{"app_name":"${springAppName}"}</customFields>
+        </encoder>
+        <topic>application-logs</topic>
+        <keyingStrategy class="com.github.danielwegener.logback.kafka.keying.NoKeyKeyingStrategy"/>
+        <deliveryStrategy class="com.github.danielwegener.logback.kafka.delivery.AsynchronousDeliveryStrategy"/>
+        <producerConfig>bootstrap.servers=localhost:9092</producerConfig>
+    </appender>
+
+
+    <!-- ========================================= -->
+    <!-- Loggers Configuration -->
+    <!-- ========================================= -->
+
+    <!-- Application Loggers (adjust package name per service) -->
+    <logger name="tn.iteam" level="DEBUG" additivity="false">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="ASYNC_FILE"/>
+        <appender-ref ref="ASYNC_ERROR_FILE"/>
+        <appender-ref ref="ASYNC_LOGSTASH"/>
+    </logger>
+
+    <!-- Spring Framework -->
+    <logger name="org.springframework" level="INFO"/>
+    <logger name="org.springframework.web" level="INFO"/>
+    <logger name="org.springframework.security" level="INFO"/>
+    <logger name="org.springframework.boot" level="INFO"/>
+    <logger name="org.springframework.cloud" level="INFO"/>
+
+    <!-- Spring Data JPA -->
+    <logger name="org.springframework.data.jpa" level="INFO"/>
+    <logger name="org.hibernate.SQL" level="DEBUG"/>
+    <logger name="org.hibernate.type.descriptor.sql.BasicBinder" level="TRACE"/>
+    <logger name="org.hibernate.stat" level="INFO"/>
+
+    <!-- Kafka -->
+    <logger name="org.springframework.kafka" level="INFO"/>
+    <logger name="org.apache.kafka" level="WARN"/>
+
+    <!-- Resilience4j -->
+    <logger name="io.github.resilience4j" level="DEBUG"/>
+    <logger name="io.github.resilience4j.circuitbreaker" level="INFO"/>
+    <logger name="io.github.resilience4j.retry" level="DEBUG"/>
+
+    <!-- HTTP Clients -->
+    <logger name="org.springframework.web.client.RestTemplate" level="DEBUG"/>
+    <logger name="org.apache.http" level="INFO"/>
+
+    <!-- Database Connection Pool -->
+    <logger name="com.zaxxer.hikari" level="INFO"/>
+    <logger name="com.zaxxer.hikari.HikariConfig" level="DEBUG"/>
+
+    <!-- Actuator -->
+    <logger name="org.springframework.boot.actuate" level="INFO"/>
+
+    <!-- Security (reduce noise) -->
+    <logger name="org.springframework.security.web.FilterChainProxy" level="WARN"/>
+
+    <!-- ========================================= -->
+    <!-- Root Logger -->
+    <!-- ========================================= -->
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="ASYNC_FILE"/>
+        <appender-ref ref="ASYNC_ERROR_FILE"/>
+
+        <!-- Only send to Logstash in non-local environments -->
+        <springProfile name="!local">
+            <appender-ref ref="ASYNC_LOGSTASH"/>
+        </springProfile>
+
+        <!-- In local/dev, optionally enable Logstash -->
+        <springProfile name="local,dev">
+            <if condition='property("logging.logstash.enabled").contains("true")'>
+                <then>
+                    <appender-ref ref="ASYNC_LOGSTASH"/>
+                </then>
+            </if>
+        </springProfile>
+    </root>
+
+    <!-- ========================================= -->
+    <!-- Health Check Logger (reduce noise) -->
+    <!-- ========================================= -->
+    <logger name="org.springframework.boot.actuate.endpoint.web.servlet.AbstractWebMvcEndpointHandlerMapping" level="WARN"/>
+
+</configuration>
